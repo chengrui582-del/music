@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>超精準分貝計 - 自動提示</title>
+<style>
+body { font-family: sans-serif; text-align: center; margin-top: 50px; }
+#meter { width: 300px; height: 30px; border: 1px solid #000; margin: 20px auto; position: relative; }
+#level { height: 100%; background-color: green; width: 0%; }
+#status { font-size: 1.2em; margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<h1>超精準分貝計</h1>
+<div id="meter"><div id="level"></div></div>
+<div id="status">等待中...</div>
+<label>設定上限分貝: <input type="number" id="threshold" value="70"> dB</label>
+<br><br>
+<!-- 這裡放靜下來提示音 -->
+<audio id="alertSound" src="https://actions.google.com/sounds/v1/alarms/beep_short.ogg"></audio>
+
+<script>
+let audioContext = new (window.AudioContext || window.webkitAudioContext)();
+let meter = document.getElementById('level');
+let status = document.getElementById('status');
+let thresholdInput = document.getElementById('threshold');
+let alertSound = document.getElementById('alertSound');
+let alertCooldown = false; // 防止連續播放
+
+navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+    let source = audioContext.createMediaStreamSource(stream);
+    let analyser = audioContext.createAnalyser();
+    analyser.fftSize = 2048;
+    source.connect(analyser);
+
+    let dataArray = new Uint8Array(analyser.fftSize);
+
+    function getDecibels() {
+        analyser.getByteTimeDomainData(dataArray);
+        let sum = 0;
+        for (let i = 0; i < dataArray.length; i++) {
+            let val = (dataArray[i] - 128) / 128;
+            sum += val * val;
+        }
+        let rms = Math.sqrt(sum / dataArray.length);
+        let db = 20 * Math.log10(rms);
+        return db;
+    }
+
+    function update() {
+        let db = getDecibels();
+        let percent = Math.min(Math.max((db + 100) / 100, 0), 1) * 100;
+        meter.style.width = percent + "%";
+
+        let threshold = parseFloat(thresholdInput.value);
+
+        if (db > threshold) {
+            status.textContent = `超過上限！分貝: ${db.toFixed(1)}dB`;
+            // 播放提示音，但每 3 秒只播一次
+            if (!alertCooldown) {
+                alertSound.play();
+                alertCooldown = true;
+                setTimeout(() => { alertCooldown = false; }, 3000);
+            }
+        } else {
+            status.textContent = `分貝: ${db.toFixed(1)}dB`;
+        }
+
+        requestAnimationFrame(update);
+    }
+
+    update();
+}).catch(err => {
+    alert("請允許麥克風使用: " + err);
+});
+</script>
+</body>
+</html>
